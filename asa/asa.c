@@ -1,6 +1,8 @@
-/*	$NetBSD: asa.c,v 1.11 1997/09/20 14:55:00 lukem Exp $	*/
+/*	$NetBSD: asa.c,v 1.17 2016/09/05 00:40:28 sevan Exp $	*/
 
-/*
+/*-
+ * SPDX-License-Identifier: BSD-4-Clause
+ *
  * Copyright (c) 1993,94 Winning Strategies, Inc.
  * All rights reserved.
  *
@@ -30,102 +32,111 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <sys/cdefs.h>
-#ifndef lint
-__RCSID("$NetBSD: asa.c,v 1.11 1997/09/20 14:55:00 lukem Exp $");
-#endif
-
 #include <err.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
-static void asa __P((FILE *));
-int main __P((int, char *[]));
+static void asa(FILE *);
+static void usage(void) __dead2;
 
-int main(int argc, char **argv)
+int
+main(int argc, char *argv[])
 {
 	FILE *fp;
-	int exit_val = 0;
-	/* skip progname */
-	argv++;
+	int ch, exval;
 
-	if (*argv && !strcmp(*argv, "--")) {
-		argv++;
-		argc--;
+	while ((ch = getopt(argc, argv, "")) != -1) {
+		switch (ch) {
+		default:
+			usage();
+		}
 	}
+	argc -= optind;
+	argv += optind;
 
-	if (argc == 1) {
+	exval = 0;
+	if (*argv == NULL) {
 		asa(stdin);
-		exit(exit_val);
+	} else {
+		do {
+			if (strcmp(*argv, "-") == 0) {
+				asa(stdin);
+			} else if ((fp = fopen(*argv, "r")) == NULL) {
+				warn("%s", *argv);
+				exval = 1;
+			} else {
+				asa(fp);
+				fclose(fp);
+			}
+		} while (*++argv != NULL);
 	}
 
-        do {
-                if (*argv) {
-                        if (!(fp = fopen(*argv, "r"))) {
-				warn ("%s", *argv);
-				exit_val = 1;
-				continue;
-                        } else {
-				asa(fp);
-				(void)fclose(fp);
-			}
-                }
-        } while (*argv++);
+	if (fflush(stdout) != 0)
+		err(1, "stdout");
 
-	exit (exit_val);
+	exit(exval);
 }
 
 static void
-asa(f)
-	FILE *f;
+usage(void)
+{
+	fprintf(stderr, "usage: asa [file ...]\n");
+	exit(1);
+}
+
+static void
+asa(FILE *f)
 {
 	char *buf;
 	size_t len;
+	bool eol = false;
 
-	if ((buf = fgetln (f, &len)) != NULL) {
-		if (buf[len - 1] == '\n')
-			buf[--len] = '\0';
-		/* special case the first line  */
+	while ((buf = fgetln(f, &len)) != NULL) {
+		/* in all cases but '+', terminate previous line, if any */
+		if (buf[0] != '+' && eol)
+			putchar('\n');
+		/* examine and translate the control character */
 		switch (buf[0]) {
+		default:
+			/*
+			 * “It is suggested that implementations treat
+			 * characters other than 0, 1, and '+' as <space>
+			 * in the absence of any compelling reason to do
+			 * otherwise” (POSIX.1-2017)
+			 */
+		case ' ':
+			/* nothing */
+			break;
 		case '0':
-			putchar ('\n');
+			putchar('\n');
 			break;
 		case '1':
-			putchar ('\f');
+			putchar('\f');
+			break;
+		case '+':
+			/*
+			 * “If the '+' is the first character in the
+			 * input, it shall be equivalent to <space>.”
+			 * (POSIX.1-2017)
+			 */
+			if (eol)
+				putchar('\r');
 			break;
 		}
-
-		if (len > 1 && buf[0] && buf[1]) {
-			printf("%.*s", (int)(len - 1), buf + 1);
-		}
-
-		while ((buf = fgetln(f, &len)) != NULL) {
-			if (buf[len - 1] == '\n')
-				buf[--len] = '\0';
-			switch (buf[0]) {
-			default:
-			case ' ':
-				putchar ('\n');
-				break;
-			case '0':
-				putchar ('\n');
-				putchar ('\n');
-				break;
-			case '1':
-				putchar ('\n');
-				putchar ('\f');
-				break;
-			case '+':
-				putchar ('\r');
-				break;
-			}
-
-			if (len > 1 && buf[0] && buf[1]) {
-				printf("%.*s", (int)(len - 1), buf + 1);
-			}
-		}
-
-		putchar ('\n');
+		/* trim newline if there is one */
+		if ((eol = (buf[len - 1] == '\n')))
+			--len;
+		/* print the rest of the input line */
+		if (len > 1 && buf[0] && buf[1])
+			fwrite(buf + 1, 1, len - 1, stdout);
 	}
+	/* terminate the last line, if any */
+	if (eol)
+		putchar('\n');
+	/* check for output errors */
+	if (ferror(stdout) != 0)
+		err(1, "stdout");
 }
