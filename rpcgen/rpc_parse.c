@@ -487,7 +487,7 @@ get_prog_declaration(dec, dkind, num)
 	int     num;		/* arg number */
 {
 	token   tok;
-	char    name[10];	/* argument name */
+	char    *name;		/* argument name */
 
 	if (dkind == DEF_PROGRAM) {
 		peek(&tok);
@@ -502,12 +502,12 @@ get_prog_declaration(dec, dkind, num)
 	get_type(&dec->prefix, &dec->type, dkind);
 	dec->rel = REL_ALIAS;
 	if (peekscan(TOK_IDENT, &tok))	/* optional name of argument */
-		strcpy(name, tok.str);
+		name = strdup(tok.str);
 	else
-		sprintf(name, "%s%d", ARGNAME, num);	/* default name of
+		asprintf(&name, "%s%d", ARGNAME, num);	/* default name of
 							 * argument */
 
-	dec->name = (char *) strdup(name);
+	dec->name = name;
 
 	if (streq(dec->type, "void")) {
 		return;
@@ -580,6 +580,10 @@ get_type(prefixp, typep, dkind)
 		*typep = "long";
 		(void) peekscan(TOK_INT, &tok);
 		break;
+	case TOK_HYPER:
+		*typep = "int64_t";
+		(void) peekscan(TOK_INT, &tok);
+		break;
 	case TOK_VOID:
 		if (dkind != DEF_UNION && dkind != DEF_PROGRAM) {
 			error("voids allowed only inside union and program definitions with one argument");
@@ -592,6 +596,7 @@ get_type(prefixp, typep, dkind)
 	case TOK_INT:
 	case TOK_FLOAT:
 	case TOK_DOUBLE:
+	case TOK_QUAD:
 	case TOK_BOOL:
 		*typep = tok.str;
 		break;
@@ -620,6 +625,11 @@ unsigned_dec(typep)
 	case TOK_LONG:
 		get_token(&tok);
 		*typep = "u_long";
+		(void) peekscan(TOK_INT, &tok);
+		break;
+	case TOK_HYPER:
+		get_token(&tok);
+		*typep = "u_int64_t";
 		(void) peekscan(TOK_INT, &tok);
 		break;
 	case TOK_INT:

@@ -1,0 +1,15 @@
+<dict>
+	<key>OpenSourceProject</key>
+	<string>asa</string>
+	<key>OpenSourceVersion</key>
+	<string>2024-01-09</string>
+	<key>OpenSourceWebsiteURL</key>
+	<string>https://cgit.freebsd.org/src/tree/usr.bin/asa?id=c2356a440db91c106867d45c94b3d6d7bc0e50f0</string>
+	<key>OpenSourceImportDate</key>
+	<string>2023-01-09</string>
+	<key>OpenSourceLicense</key>
+	<string>BSD</string>
+	<key>OpenSourceModifications</key>
+	<array>
+	</array>
+</dict>
